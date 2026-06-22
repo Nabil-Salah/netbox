@@ -2885,6 +2885,21 @@ class DeviceVirtualMachinesView(generic.ObjectChildrenView):
         hide_if_empty=True,
         permission='virtualization.view_virtualmachine'
     )
+    actions = (
+        AddObject(
+            model=VirtualMachine,
+            url_params={
+                'device': lambda ctx: ctx['object'].pk,
+                'cluster': lambda ctx: ctx['object'].cluster.pk if ctx['object'].cluster else None
+            }
+        ),
+        CloneObject,
+        EditObject,
+        DeleteObject,
+        BulkEdit,
+        BulkDelete
+    )
+
 
     def get_children(self, request, parent):
         return self.child_model.objects.restrict(request.user, 'view').filter(cluster=parent.cluster, device=parent)

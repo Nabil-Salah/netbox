@@ -71,6 +71,7 @@ class ActionsMixin:
         # Resolve required permissions for each action
         permitted_actions = []
         for action in self.actions:
+            action = action() if isinstance(action, type) else action
             required_permissions = [
                 get_permission_for_model(model, perm) for perm in action.permissions_required
             ]

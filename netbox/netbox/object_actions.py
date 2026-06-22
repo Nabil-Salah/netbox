@@ -41,43 +41,39 @@ class ObjectAction:
     permissions_required = set()
     url_kwargs = []
 
-    @classmethod
-    def get_url(cls, obj):
+    def get_url(self, obj):
         kwargs = {
-            kwarg: getattr(obj, kwarg) for kwarg in cls.url_kwargs
+            kwarg: getattr(obj, kwarg) for kwarg in self.url_kwargs
         }
         try:
-            return get_action_url(obj, action=cls.name, kwargs=kwargs)
+            return get_action_url(obj, action=self.name, kwargs=kwargs)
         except NoReverseMatch:
             return None
 
-    @classmethod
-    def get_url_params(cls, context):
+    def get_url_params(self, context):
         request = context['request']
         params = request.GET.copy()
         if 'return_url' in context:
             params['return_url'] = context['return_url']
         return params
 
-    @classmethod
-    def get_context(cls, context, obj):
+    def get_context(self, context, obj):
         """
         Return any additional context data needed to render the button.
         """
         return {}
 
-    @classmethod
-    def render(cls, context, obj, **kwargs):
+    def render(self, context, obj, **kwargs):
         ctx = {
             'perms': context['perms'],
             'request': context['request'],
-            'url': cls.get_url(obj),
-            'url_params': cls.get_url_params(context),
-            'label': cls.label,
-            **cls.get_context(context, obj),
+            'url': self.get_url(obj),
+            'url_params': self.get_url_params(context),
+            'label': self.label,
+            **self.get_context(context, obj),
             **kwargs,
         }
-        return loader.render_to_string(cls.template_name, ctx)
+        return loader.render_to_string(self.template_name, ctx)
 
 
 class AddObject(ObjectAction):
@@ -89,6 +85,38 @@ class AddObject(ObjectAction):
     permissions_required = {'add'}
     template_name = 'buttons/add.html'
 
+    model = None
+    url_params = {}
+
+    def __init__(self, model=None, label=None, url_params=None):
+        if model is not None:
+            self.model = model
+        if label is not None:
+            self.label = label
+        if url_params is not None:
+            self.url_params = dict(url_params)
+
+    def get_url(self, obj):
+        target = self.model if self.model else obj
+        if isinstance(target, str):
+            from django.apps import apps
+            target = apps.get_model(target)
+        try:
+            return get_action_url(target, action=self.name)
+        except NoReverseMatch:
+            return None
+
+    def get_url_params(self, context):
+        params = super().get_url_params(context)
+        for key, value in self.url_params.items():
+            if callable(value):
+                val = value(context)
+                if val is not None:
+                    params[key] = val
+            elif value is not None:
+                params[key] = value
+        return params
+
 
 class CloneObject(ObjectAction):
     """
@@ -99,8 +127,7 @@ class CloneObject(ObjectAction):
     permissions_required = {'add'}
     template_name = 'buttons/clone.html'
 
-    @classmethod
-    def get_url(cls, obj):
+    def get_url(self, obj):
         url = super().get_url(obj)
         param_string = prepare_cloned_fields(obj).urlencode()
         return f'{url}?{param_string}' if param_string else None
@@ -147,8 +174,7 @@ class BulkExport(ObjectAction):
     permissions_required = {'view'}
     template_name = 'buttons/export.html'
 
-    @classmethod
-    def get_context(cls, context, model):
+    def get_context(self, context, model):
         object_type = ObjectType.objects.get_for_model(model)
         user = context['request'].user
 
@@ -176,8 +202,7 @@ class BulkEdit(ObjectAction):
     permissions_required = {'change'}
     template_name = 'buttons/bulk_edit.html'
 
-    @classmethod
-    def get_context(cls, context, model):
+    def get_context(self, context, model):
         url_params = super().get_url_params(context)
 
         # If this is a child object, pass the parent's PK as a URL parameter
